@@ -22,8 +22,6 @@
 #include <config.h>
 #endif
 
-#include <X11/Xlib.h>
-#include <X11/Xutil.h>
 #include <glib.h>
 #include <gtk/gtk.h>
 #include <gdk/gdkkeysyms.h>
@@ -45,11 +43,24 @@
 #include "unixsocket.h"
 
 /* Utilities. */
+static gboolean internal_parse_geometry(const char * string, unsigned int * columns, unsigned int * rows);
 static void terminal_get_border(Term * term, GtkBorder * border);
 static void terminal_save_size(LXTerminal * terminal);
 static void terminal_tab_set_position(GtkWidget * notebook, gint tab_position);
 static gchar * terminal_get_current_dir(LXTerminal * terminal);
 static const gchar * terminal_get_preferred_shell();
+
+/* Internal geometry parser replacement for XParseGeometry. */
+static gboolean internal_parse_geometry(const char * string, unsigned int * columns, unsigned int * rows)
+{
+    if (string == NULL || *string == '\0')
+        return FALSE;
+
+    if (sscanf(string, "%ux%u", columns, rows) == 2)
+        return TRUE;
+
+    return FALSE;
+}
 
 /* Menu and accelerator event handlers. */
 static void terminal_initialize_switch_tab_accelerator(Term * term);
@@ -1410,9 +1421,22 @@ static void terminal_menubar_initialize(LXTerminal * terminal)
     gtk_action_group_add_actions(terminal->action_group, menu_items, MENUBAR_MENUITEM_COUNT, terminal);
     gtk_ui_manager_insert_action_group(manager, terminal->action_group, 0);
     
-    gtk_ui_manager_add_ui_from_file (manager, PACKAGE_DATA_DIR "/lxterminal/menu.ui", NULL);
+    GError * error = NULL;
+    if (!gtk_ui_manager_add_ui_from_file(manager, PACKAGE_DATA_DIR "/lxterminal/menu.ui", &error))
+    {
+        g_warning("Failed to load menu UI from %s: %s", PACKAGE_DATA_DIR "/lxterminal/menu.ui", error->message);
+        g_clear_error(&error);
+        /* Fallback to local path for development */
+        if (!gtk_ui_manager_add_ui_from_file(manager, "data/menu.ui", &error))
+        {
+            g_warning("Failed to load menu UI from data/menu.ui: %s", error->message);
+            g_clear_error(&error);
+        }
+    }
     
     terminal->menu = gtk_ui_manager_get_widget(manager, "/MenuBar");
+    if (terminal->menu)
+        gtk_widget_show_all(terminal->menu);
     
     /* Extract accelerators from manager and add it to top level window. */
     terminal->accel_group = gtk_ui_manager_get_accel_group(manager);
@@ -1493,23 +1517,13 @@ gboolean lxterminal_process_arguments(gint argc, gchar * * argv, CommandArgument
         /* --geometry=<columns>x<rows> */
         else if (strncmp(argument, "--geometry=", 11) == 0)
         {
-            int xoff, yoff;
             unsigned int width, height;
-            const int bitmask =
-                XParseGeometry(&argument[11], &xoff, &yoff, &width, &height);
-            arguments->geometry_bitmask = bitmask;
-
-            if (bitmask & WidthValue)
+            if (internal_parse_geometry(&argument[11], &width, &height))
+            {
+                arguments->geometry_parsed = TRUE;
                 arguments->geometry_columns = width;
-
-            if (bitmask & HeightValue)
                 arguments->geometry_rows = height;
-
-            if (bitmask & XValue)
-                arguments->geometry_xoff = xoff;
-
-            if (bitmask & YValue)
-                arguments->geometry_yoff = yoff;
+            }
         }
 
         /* -l, --loginshell */
@@ -1714,9 +1728,7 @@ LXTerminal * lxterminal_initialize(LXTermWindow * lxtermwin, CommandArguments * 
     gtk_window_set_title(GTK_WINDOW(terminal->window), gtk_label_get_text(GTK_LABEL(term->label)));
 
     /* Set the terminal geometry. */
-    const int geometry_bitmask = arguments->geometry_bitmask;
-
-    if ((geometry_bitmask & WidthValue) && (geometry_bitmask & HeightValue)) {
+    if (arguments->geometry_parsed) {
         vte_terminal_set_size(VTE_TERMINAL(term->vte),
                               arguments->geometry_columns,
                               arguments->geometry_rows);
@@ -1733,62 +1745,6 @@ LXTerminal * lxterminal_initialize(LXTermWindow * lxtermwin, CommandArguments * 
 
     /* Show the widget, so it is realized and has a window. */
     gtk_widget_show_all(terminal->window);
-
-    /* If the X-offset is negative, then the window's X-position is
-     *
-     *     screen_width - window_width + geometry_xoff .
-     *
-     * Similarly, if the Y-offset is negative, then the window's Y-position is
-     *
-     *     screen_height - window_height + geometry_yoff .
-     *
-     * Thus, if the X-offset is negative, then the window's width must be
-     * obtained, and, if the Y-offset is negative, then the window's height
-     * must be obtained.  A window's width and height can be obtained by
-     * calling `gtk_window_get_size()`.  However, if `gtk_window_get_size()` is
-     * called before the window is shown, by calling `gtk_widget_show_all()`,
-     * then `gtk_window_get_size()` will return the window's default width and
-     * height, which will likely differ from the window's actual width and
-     * height.  Therefore, the window must be positioned after it is shown.
-     */
-
-    /* Position the terminal according to `XOFF` and `YOFF`, if they were
-     * specified.
-     */
-    if ((geometry_bitmask & XValue) && (geometry_bitmask & YValue)) {
-        GtkWindow *const window = GTK_WINDOW(terminal->window);
-        gint x, y;
-
-        if (geometry_bitmask & XNegative) {
-            GdkScreen *const screen = gtk_window_get_screen(window);
-            gint window_width, window_height;
-            gtk_window_get_size(window, &window_width, &window_height);
-            x = gdk_screen_get_width(screen) - window_width +
-                arguments->geometry_xoff;
-
-            if (geometry_bitmask & YNegative) {
-                y = gdk_screen_get_height(screen) - window_height +
-                    arguments->geometry_yoff;
-                gtk_window_set_gravity(window, GDK_GRAVITY_SOUTH_EAST);
-            } else {
-                y = arguments->geometry_yoff;
-                gtk_window_set_gravity(window, GDK_GRAVITY_NORTH_EAST);
-            }
-        } else {
-            x = arguments->geometry_xoff;
-
-            if (geometry_bitmask & YNegative) {
-                gint window_width, window_height;
-                gtk_window_get_size(window, &window_width, &window_height);
-                y = gdk_screen_get_height(gtk_window_get_screen(window)) -
-                    window_height + arguments->geometry_yoff;
-                gtk_window_set_gravity(window, GDK_GRAVITY_SOUTH_WEST);
-            } else
-                y = arguments->geometry_yoff;
-        }
-
-        gtk_window_move(window, x, y);
-    }
 
     /* Update terminal settings. */
     terminal_settings_apply(terminal);
@@ -1838,13 +1794,16 @@ static void terminal_settings_apply(LXTerminal * terminal)
     g_object_set(gtk_settings_get_default(), "gtk-enable-mnemonics", !setting->disable_alt, NULL);
 
     /* Hide or show menubar. */
-    if (setting->hide_menu_bar)
+    if (terminal->menu)
     {
-        gtk_widget_hide(terminal->menu);
-    }
-    else
-    {
-        gtk_widget_show(terminal->menu);
+        if (setting->hide_menu_bar)
+        {
+            gtk_widget_hide(terminal->menu);
+        }
+        else
+        {
+            gtk_widget_show_all(terminal->menu);
+        }
     }
 
     /* Apply settings to all tabs. */
