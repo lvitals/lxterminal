@@ -283,10 +283,25 @@ void terminal_preferences_dialog(GtkAction * action, LXTerminal * terminal)
     Setting * setting = copy_setting(get_setting());
 
     builder = gtk_builder_new();
-    if ( ! gtk_builder_add_from_file(builder, PACKAGE_DATA_DIR "/lxterminal/lxterminal-preferences.ui", NULL))
+    GError * error = NULL;
+    if ( ! gtk_builder_add_from_file(builder, PACKAGE_DATA_DIR "/lxterminal/lxterminal-preferences.ui", &error))
     {
-        g_object_unref(builder);
-        return;
+        g_warning("Failed to load preferences UI from %s: %s", PACKAGE_DATA_DIR "/lxterminal/lxterminal-preferences.ui", error->message);
+        g_clear_error(&error);
+        /* Fallback to local path for development */
+        if (!gtk_builder_add_from_file(builder, "data/lxterminal-preferences.ui", &error))
+        {
+            g_warning("Failed to load preferences UI from data/lxterminal-preferences.ui: %s", error->message);
+            g_clear_error(&error);
+            /* Fallback to .glade file if .ui is not found */
+            if (!gtk_builder_add_from_file(builder, "data/lxterminal-preferences.glade", &error))
+            {
+                g_warning("Failed to load preferences UI from data/lxterminal-preferences.glade: %s", error->message);
+                g_clear_error(&error);
+                g_object_unref(builder);
+                return;
+            }
+        }
     }
 
     GtkDialog * dialog = GTK_DIALOG(gtk_builder_get_object(builder, "lxterminal_preferences"));
