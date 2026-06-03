@@ -32,24 +32,9 @@ AC_ARG_ENABLE(more_warnings,
        [enable_more_warnings=no]
 )
 
-AC_ARG_ENABLE(gtk3,
-AC_HELP_STRING([--enable-gtk3],[enable to use gtk-3.0 instead of gtk-2.0]),
-[case "${enableval}" in
-  yes)  enable_gtk3=yes ;;
-  no)   enable_gtk3=no ;;
-  *) AC_MSG_ERROR([bad value "${enableval}" for --enable-gtk3, use "yes" (default) or "no".]) ;;
-esac],[])
-
 # Checks for libraries.
-PKG_CHECK_MODULES([x11], [x11])
-
-if test "x$enable_gtk3" = "xyes" ; then
-  CFLAGS="$CFLAGS -DENABLE_GTK3 -Wno-deprecated-declarations"
-  gtk_modules="gtk+-3.0 >= 3.0.0"
-else
-  gtk_modules="gtk+-2.0 >= 2.18.0"
-fi
-PKG_CHECK_MODULES(gtk, [$gtk_modules])
+CFLAGS="$CFLAGS -DENABLE_GTK3 -Wno-deprecated-declarations"
+PKG_CHECK_MODULES(gtk, [gtk+-3.0 >= 3.0.0])
 AC_SUBST(GTK_CFLAGS)
 AC_SUBST(GTK_LIBS)
 
@@ -58,15 +43,10 @@ PKG_CHECK_MODULES(glib, [glib-2.0 >= 2.16.0])
 PKG_CHECK_EXISTS([vte-2.91 >= 0.46.0], AC_CHECK_HEADER(pcre2.h,,
   AC_MSG_ERROR([required libpcre2 header file pcre2.h not found]), [#define PCRE2_CODE_UNIT_WIDTH 0]))
 
-if test "x$enable_gtk3" = "xyes" ; then
-PKG_CHECK_MODULES(vte, [vte-2.91 >= 0.38.0],, [
-  PKG_CHECK_MODULES(vte, [vte-2.90 >= 0.28.0])
-])
-else
-PKG_CHECK_MODULES(vte, [vte >= 0.26.0])
-fi
+PKG_CHECK_MODULES(vte, [vte-2.91 >= 0.38.0])
+
 CFLAGS="$CFLAGS $glib_CFLAGS $gtk_CFLAGS $vte_CFLAGS"
-LIBS="$LIBS $glib_LIBS $gtk_LIBS $vte_LIBS $x11_LIBS"
+LIBS="$LIBS $glib_LIBS $gtk_LIBS $vte_LIBS"
 
 if test x"$enable_more_warnings" = x"yes"; then
   ADDITIONAL_FLAGS="-Wall -Werror=all -Werror=format -Werror=implicit-function-declaration -Werror=implicit-int -Werror=missing-braces -Werror=parentheses -Werror=return-type -Werror=strict-aliasing -Werror=switch -Wuninitialized -Werror=unused-label -Werror=unused-value -Wextra -Wno-missing-field-initializers -Wno-unused-parameter -Werror=missing-declarations -Wredundant-decls -Wmissing-noreturn -Wpointer-arith -Wcast-align -Wwrite-strings -Werror=inline -Werror=format-nonliteral -Wformat-nonliteral -Werror=format-security -Wformat-security -Winit-self -Werror=missing-include-dirs -Werror=undef -Werror=aggregate-return -Wmissing-format-attribute -Werror=nested-externs -fno-strict-aliasing -fmessage-length=0 -Wp,-D_FORTIFY_SOURCE=2 -DG_DISABLE_DEPRECATED -DG_DISABLE_SINGLE_INCLUDES -DGDK_DISABLE_DEPRECATED -DGDK_PIXBUF_DISABLE_DEPRECATED -DGDK_PIXBUF_DISABLE_SINGLE_INCLUDES -DGTK_DISABLE_DEPRECATED -DGTK_DISABLE_SINGLE_INCLUDES"
