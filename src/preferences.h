@@ -21,7 +21,7 @@
 #ifndef LXTERMINAL_PREFERENCES_H
 #define LXTERMINAL_PREFERENCES_H
 
-extern void terminal_preferences_dialog(GtkAction * action, LXTerminal * terminal);
+extern void terminal_preferences_dialog(LXTerminal * terminal);
 extern gint terminal_tab_get_position_id(gchar * position);
 
 #endif

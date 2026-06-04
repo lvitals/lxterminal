@@ -30,6 +30,7 @@
 /* Top level application context. */
 typedef struct _lxtermwindow {
 //    Setting * setting;                /* Pointer to current user preferences */
+    GtkApplication * app;            /* GTK application */
     GPtrArray * windows;            /* Array of pointers to LXTerminal structures */
 } LXTermWindow;
 
@@ -40,16 +41,8 @@ typedef struct _lxterminal {
     GtkWidget * window;             /* Toplevel window */
     GtkWidget * box;                /* Vertical box, child of toplevel window */
     GtkWidget * menu;               /* Menu bar, child of vertical box */
-    GtkActionGroup *action_group;   /* Action group on this window */
-    GtkAccelGroup * accel_group;        /* Accelerator group for accelerators on this window */
     GtkWidget * notebook;           /* Notebook, child of vertical box */
     GPtrArray * terms;              /* Array of pointers to Term structures */
-//    Setting * setting;                /* A copy of parent->setting */
-    GdkGeometry geometry;           /* Geometry hints (see XGetWMNormalHints) */
-    GdkWindowHints geometry_mask;       /* Mask of valid data in geometry hints */
-    gboolean rgba;              /* True if colormap is RGBA */
-    GdkColor background;            /* User preference background color converted to GdkColor */
-    GdkColor foreground;            /* User preference foreground color converted to GdkColor */
     gint tab_position;              /* Tab position as an integer value */
     gboolean login_shell;           /* Terminal will spawn login shells */
     gdouble scale;                  /* Terminal scale */
@@ -69,11 +62,13 @@ typedef struct _term {
     GtkWidget * box;                /* Horizontal box, child of notebook */
     GtkWidget * vte;                /* VteTerminal, child of horizontal box */
     GtkWidget * scrollbar;          /* Scroll bar, child of horizontal box */
+    GtkWidget * popup;              /* Context menu popover attached to the terminal */
     GPid pid;                                   /* Process ID of the process that has this as its terminal */
-    GClosure * closure;             /* Accelerator structure */
     gchar * matched_url;
-    gboolean open_menu_on_button_release;
+    double press_x;
+    double press_y;
     gulong exit_handler_id;
+    gulong bell_handler_id;
 } Term;
 
 /* Output of lxterminal_process_arguments. */

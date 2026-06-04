@@ -107,6 +107,14 @@ ColorPreset color_presets[] = {
     }
 };
 
+static void key_file_set_string_if_set(GKeyFile *keyfile, const gchar *group, const gchar *key, const gchar *value)
+{
+    if (value != NULL)
+    {
+        g_key_file_set_string(keyfile, group, key, value);
+    }
+}
+
 /* Debug print. */
 #if 0
 void print_setting()
@@ -186,7 +194,7 @@ void save_setting(const char *profile)
     //print_setting();
     
     /* Push settings to GKeyFile. */
-    g_key_file_set_string(setting->keyfile, GENERAL_GROUP, FONT_NAME, setting->font_name);
+    key_file_set_string_if_set(setting->keyfile, GENERAL_GROUP, FONT_NAME, setting->font_name);
 #if VTE_CHECK_VERSION (0, 38, 0)
     gchar * p = gdk_rgba_to_string(&setting->background_color);
 #else
@@ -215,7 +223,7 @@ void save_setting(const char *profile)
 	if (p != NULL)
 	    g_key_file_set_string(setting->keyfile, GENERAL_GROUP, palette_color_key, p);
     }
-    g_key_file_set_string(setting->keyfile, GENERAL_GROUP, COLOR_PRESET, setting->color_preset);
+    key_file_set_string_if_set(setting->keyfile, GENERAL_GROUP, COLOR_PRESET, setting->color_preset);
 
     g_free(p);
     g_key_file_set_boolean(setting->keyfile, GENERAL_GROUP, DISALLOW_BOLD, setting->disallow_bold);
@@ -226,7 +234,7 @@ void save_setting(const char *profile)
     g_key_file_set_boolean(setting->keyfile, GENERAL_GROUP, CURSOR_UNDERLINE, setting->cursor_underline);
     g_key_file_set_boolean(setting->keyfile, GENERAL_GROUP, AUDIBLE_BELL, setting->audible_bell);
     g_key_file_set_boolean(setting->keyfile, GENERAL_GROUP, VISUAL_BELL, setting->visual_bell);
-    g_key_file_set_string(setting->keyfile, GENERAL_GROUP, TAB_POS, setting->tab_position);
+    key_file_set_string_if_set(setting->keyfile, GENERAL_GROUP, TAB_POS, setting->tab_position);
     g_key_file_set_integer(setting->keyfile, GENERAL_GROUP, SCROLLBACK, setting->scrollback);
     g_key_file_set_integer(setting->keyfile, GENERAL_GROUP, GEOMETRY_COLUMNS, setting->geometry_columns);
     g_key_file_set_integer(setting->keyfile, GENERAL_GROUP, GEOMETRY_ROWS, setting->geometry_rows);
@@ -234,27 +242,27 @@ void save_setting(const char *profile)
     g_key_file_set_boolean(setting->keyfile, GENERAL_GROUP, HIDE_MENUBAR, setting->hide_menu_bar);
     g_key_file_set_boolean(setting->keyfile, GENERAL_GROUP, HIDE_CLOSE_BUTTON, setting->hide_close_button);
     g_key_file_set_boolean(setting->keyfile, GENERAL_GROUP, HIDE_POINTER, setting->hide_pointer);
-    g_key_file_set_string(setting->keyfile, GENERAL_GROUP, SEL_CHARS, setting->word_selection_characters);
+    key_file_set_string_if_set(setting->keyfile, GENERAL_GROUP, SEL_CHARS, setting->word_selection_characters);
     g_key_file_set_boolean(setting->keyfile, GENERAL_GROUP, DISABLE_F10, setting->disable_f10);
     g_key_file_set_boolean(setting->keyfile, GENERAL_GROUP, DISABLE_ALT, setting->disable_alt);
     g_key_file_set_boolean(setting->keyfile, GENERAL_GROUP, DISABLE_CONFIRM, setting->disable_confirm);
     g_key_file_set_integer(setting->keyfile, GENERAL_GROUP, TAB_WIDTH, setting->tab_width);
 
     /* Shortcut group settings. */
-    g_key_file_set_string(setting->keyfile, SHORTCUT_GROUP, NEW_WINDOW_ACCEL, setting->new_window_accel);
-    g_key_file_set_string(setting->keyfile, SHORTCUT_GROUP, NEW_TAB_ACCEL, setting->new_tab_accel);
-    g_key_file_set_string(setting->keyfile, SHORTCUT_GROUP, CLOSE_TAB_ACCEL, setting->close_tab_accel);
-    g_key_file_set_string(setting->keyfile, SHORTCUT_GROUP, CLOSE_WINDOW_ACCEL, setting->close_window_accel);
-    g_key_file_set_string(setting->keyfile, SHORTCUT_GROUP, COPY_ACCEL, setting->copy_accel);
-    g_key_file_set_string(setting->keyfile, SHORTCUT_GROUP, PASTE_ACCEL, setting->paste_accel);
-    g_key_file_set_string(setting->keyfile, SHORTCUT_GROUP, NAME_TAB_ACCEL, setting->name_tab_accel);
-    g_key_file_set_string(setting->keyfile, SHORTCUT_GROUP, PREVIOUS_TAB_ACCEL, setting->previous_tab_accel);
-    g_key_file_set_string(setting->keyfile, SHORTCUT_GROUP, NEXT_TAB_ACCEL, setting->next_tab_accel);
-    g_key_file_set_string(setting->keyfile, SHORTCUT_GROUP, MOVE_TAB_LEFT_ACCEL, setting->move_tab_left_accel);
-    g_key_file_set_string(setting->keyfile, SHORTCUT_GROUP, MOVE_TAB_RIGHT_ACCEL, setting->move_tab_right_accel);
-    g_key_file_set_string(setting->keyfile, SHORTCUT_GROUP, ZOOM_IN_ACCEL, setting->zoom_in_accel);
-    g_key_file_set_string(setting->keyfile, SHORTCUT_GROUP, ZOOM_OUT_ACCEL, setting->zoom_out_accel);
-    g_key_file_set_string(setting->keyfile, SHORTCUT_GROUP, ZOOM_RESET_ACCEL, setting->zoom_reset_accel);
+    key_file_set_string_if_set(setting->keyfile, SHORTCUT_GROUP, NEW_WINDOW_ACCEL, setting->new_window_accel);
+    key_file_set_string_if_set(setting->keyfile, SHORTCUT_GROUP, NEW_TAB_ACCEL, setting->new_tab_accel);
+    key_file_set_string_if_set(setting->keyfile, SHORTCUT_GROUP, CLOSE_TAB_ACCEL, setting->close_tab_accel);
+    key_file_set_string_if_set(setting->keyfile, SHORTCUT_GROUP, CLOSE_WINDOW_ACCEL, setting->close_window_accel);
+    key_file_set_string_if_set(setting->keyfile, SHORTCUT_GROUP, COPY_ACCEL, setting->copy_accel);
+    key_file_set_string_if_set(setting->keyfile, SHORTCUT_GROUP, PASTE_ACCEL, setting->paste_accel);
+    key_file_set_string_if_set(setting->keyfile, SHORTCUT_GROUP, NAME_TAB_ACCEL, setting->name_tab_accel);
+    key_file_set_string_if_set(setting->keyfile, SHORTCUT_GROUP, PREVIOUS_TAB_ACCEL, setting->previous_tab_accel);
+    key_file_set_string_if_set(setting->keyfile, SHORTCUT_GROUP, NEXT_TAB_ACCEL, setting->next_tab_accel);
+    key_file_set_string_if_set(setting->keyfile, SHORTCUT_GROUP, MOVE_TAB_LEFT_ACCEL, setting->move_tab_left_accel);
+    key_file_set_string_if_set(setting->keyfile, SHORTCUT_GROUP, MOVE_TAB_RIGHT_ACCEL, setting->move_tab_right_accel);
+    key_file_set_string_if_set(setting->keyfile, SHORTCUT_GROUP, ZOOM_IN_ACCEL, setting->zoom_in_accel);
+    key_file_set_string_if_set(setting->keyfile, SHORTCUT_GROUP, ZOOM_OUT_ACCEL, setting->zoom_out_accel);
+    key_file_set_string_if_set(setting->keyfile, SHORTCUT_GROUP, ZOOM_RESET_ACCEL, setting->zoom_reset_accel);
 
     /* Convert GKeyFile to text and build path to configuration file. */
     gchar * file_data = g_key_file_to_data(setting->keyfile, NULL, NULL);
@@ -308,6 +316,9 @@ Setting * copy_setting(Setting * setting)
     new_setting->next_tab_accel = g_strdup(setting->next_tab_accel);
     new_setting->move_tab_left_accel = g_strdup(setting->move_tab_left_accel);
     new_setting->move_tab_right_accel = g_strdup(setting->move_tab_right_accel);
+    new_setting->zoom_in_accel = g_strdup(setting->zoom_in_accel);
+    new_setting->zoom_out_accel = g_strdup(setting->zoom_out_accel);
+    new_setting->zoom_reset_accel = g_strdup(setting->zoom_reset_accel);
     
     return new_setting;
 }
@@ -334,6 +345,9 @@ void free_setting(Setting ** setting)
     g_free(_setting->next_tab_accel);
     g_free(_setting->move_tab_left_accel);
     g_free(_setting->move_tab_right_accel);
+    g_free(_setting->zoom_in_accel);
+    g_free(_setting->zoom_out_accel);
+    g_free(_setting->zoom_reset_accel);
 
     g_slice_free(Setting, _setting);
     *setting = NULL;
@@ -504,6 +518,32 @@ color_preset_does_not_exist:
     {
         setting->word_selection_characters = g_strdup("-A-Za-z0-9,./?%&#:_~");
     }
+    if (setting->color_preset == NULL)
+    {
+        setting->color_preset = color_presets[0].name;
+        gdk_rgba_parse(&setting->background_color, color_presets[0].background_color);
+        gdk_rgba_parse(&setting->foreground_color, color_presets[0].foreground_color);
+        for (i = 0; i < 16; i++)
+        {
+            gdk_rgba_parse(&setting->palette_color[i], color_presets[0].palette[i]);
+        }
+    }
+    if (setting->scrollback <= 0)
+    {
+        setting->scrollback = 1000;
+    }
+    if (setting->geometry_columns <= 0)
+    {
+        setting->geometry_columns = 80;
+    }
+    if (setting->geometry_rows <= 0)
+    {
+        setting->geometry_rows = 24;
+    }
+    if (setting->tab_width <= 0)
+    {
+        setting->tab_width = 100;
+    }
     
     /* Default configuration for shortcut group settings. */
     if (setting->new_window_accel == NULL)
@@ -573,4 +613,3 @@ color_preset_does_not_exist:
     //print_setting();
     return setting;
 }
-

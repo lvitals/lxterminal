@@ -6,16 +6,6 @@
  *      it under the terms of the GNU General Public License as published by
  *      the Free Software Foundation; either version 2 of the License, or
  *      (at your option) any later version.
- *
- *      This program is distributed in the hope that it will be useful,
- *      but WITHOUT ANY WARRANTY; without even the implied warranty of
- *      MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *      GNU General Public License for more details.
- *
- *      You should have received a copy of the GNU General Public License
- *      along with this program; if not, write to the Free Software
- *      Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
- *      MA 02110-1301, USA.
  */
 
 #include <glib.h>
@@ -28,492 +18,303 @@
 #include "setting.h"
 #include "preferences.h"
 
-GtkBuilder *builder;
+typedef struct {
+    Setting *setting;
+    GtkWidget *preset;
+    GtkWidget *background;
+    GtkWidget *foreground;
+    GtkWidget *palette[16];
+} PreferencesWidgets;
 
-gint preset_custom_id;
+static gint preset_custom_id;
 
-/* Handler for "font-set" signal on Terminal Font font button. */
-static void preferences_dialog_font_set_event(GtkFontButton * widget, Setting * setting)
+static void grid_attach_row(GtkGrid *grid, gint row, const gchar *label, GtkWidget *widget)
+{
+    GtkWidget *title = gtk_label_new(label);
+    gtk_widget_set_halign(title, GTK_ALIGN_START);
+    gtk_grid_attach(grid, title, 0, row, 1, 1);
+    gtk_grid_attach(grid, widget, 1, row, 1, 1);
+    gtk_widget_set_hexpand(widget, TRUE);
+}
+
+static GtkWidget *preferences_grid_new(void)
+{
+    GtkWidget *grid = gtk_grid_new();
+    gtk_grid_set_row_spacing(GTK_GRID(grid), 8);
+    gtk_grid_set_column_spacing(GTK_GRID(grid), 12);
+    gtk_widget_set_margin_top(grid, 12);
+    gtk_widget_set_margin_bottom(grid, 12);
+    gtk_widget_set_margin_start(grid, 12);
+    gtk_widget_set_margin_end(grid, 12);
+    return grid;
+}
+
+static void font_notify(GtkFontChooser *widget, GParamSpec *pspec, Setting *setting)
 {
     g_free(setting->font_name);
-#if GTK_CHECK_VERSION (3, 2, 0)
-    setting->font_name = gtk_font_chooser_get_font(GTK_FONT_CHOOSER(widget));
-#else
-    setting->font_name = g_strdup(gtk_font_button_get_font_name(widget));
-#endif
-    setting->geometry_change = TRUE;        /* Force the terminals to resize */
+    setting->font_name = gtk_font_chooser_get_font(widget);
+    setting->geometry_change = TRUE;
 }
 
-/* Handler for "color-set" signal on Background Color color button. */
-static gboolean preferences_dialog_background_color_set_event(GtkWidget * widget, Setting * setting)
+static void set_custom_preset(PreferencesWidgets *widgets)
 {
-#if VTE_CHECK_VERSION (0, 38, 0)
-    gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(widget), &setting->background_color);
-#else
-    gtk_color_button_get_color(GTK_COLOR_BUTTON(widget), &setting->background_color);
-    setting->background_alpha = gtk_color_button_get_alpha(GTK_COLOR_BUTTON(widget));
-
-    if (setting->background_alpha == 0)
-    {
-        setting->background_alpha = 1;
-    }
-#endif
-
-    GtkComboBox *w = GTK_COMBO_BOX(gtk_builder_get_object(builder, "combobox_color_preset"));
-    gtk_combo_box_set_active(w, preset_custom_id);
-    setting->color_preset = color_presets[preset_custom_id].name;
-    return FALSE;
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(widgets->preset), preset_custom_id);
+    widgets->setting->color_preset = color_presets[preset_custom_id].name;
 }
 
-/* Handler for "color-set" signal on Foreground Color color button. */
-static gboolean preferences_dialog_foreground_color_set_event(GtkWidget * widget, Setting * setting)
+static void background_notify(GtkColorChooser *widget, GParamSpec *pspec, PreferencesWidgets *widgets)
 {
-#if VTE_CHECK_VERSION (0, 38, 0)
-    gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(widget), &setting->foreground_color);
-#else
-    gtk_color_button_get_color(GTK_COLOR_BUTTON(widget), &setting->foreground_color);
-#endif
-
-    GtkComboBox *w = GTK_COMBO_BOX(gtk_builder_get_object(builder, "combobox_color_preset"));
-    gtk_combo_box_set_active(w, preset_custom_id);
-    setting->color_preset = color_presets[preset_custom_id].name;
-    return FALSE;
+    gtk_color_chooser_get_rgba(widget, &widgets->setting->background_color);
+    set_custom_preset(widgets);
 }
 
-/* Handler for "color-set" signal on any palette color button. */
-static gboolean preferences_dialog_palette_color_set_event(GtkColorButton * widget, Setting * setting)
+static void foreground_notify(GtkColorChooser *widget, GParamSpec *pspec, PreferencesWidgets *widgets)
 {
-    int i;
-
-    for (i=0;i<16;i++) {
-        gchar *object_key = g_strdup_printf("color_%i", i);
-    	GtkColorButton *w = GTK_COLOR_BUTTON(gtk_builder_get_object(builder, object_key));
-#if VTE_CHECK_VERSION (0, 38, 0)
-        gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(w), &setting->palette_color[i]);
-#else
-        gtk_color_button_get_color(GTK_COLOR_BUTTON(w), &setting->palette_color[i]);
-#endif
-	g_free(object_key);
-    }
-
-    GtkComboBox *w = GTK_COMBO_BOX(gtk_builder_get_object(builder, "combobox_color_preset"));
-    gtk_combo_box_set_active(w, preset_custom_id);
-    setting->color_preset = color_presets[preset_custom_id].name;
-    return FALSE;
+    gtk_color_chooser_get_rgba(widget, &widgets->setting->foreground_color);
+    set_custom_preset(widgets);
 }
 
-/* Handler for "changed" signal on palette preset menu */
-static gboolean preferences_dialog_palette_preset_changed_event(GtkComboBox * widget, Setting * setting)
+static void palette_notify(GtkColorChooser *widget, GParamSpec *pspec, PreferencesWidgets *widgets)
 {
-    gint active;
-    int i;
-    GtkWidget *w;
-
-    active = gtk_combo_box_get_active(widget);
-    if (g_strcmp0(color_presets[active].name, "Custom") == 0) {
-        return FALSE;
-    }
-
-    setting->color_preset = color_presets[active].name;
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "background_color"));
-#if VTE_CHECK_VERSION (0, 38, 0)
-    gdk_rgba_parse(&setting->background_color, color_presets[active].background_color);
-    gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(w), &setting->background_color);
-#else
-    gdk_color_parse(color_presets[active].background_color, &setting->background_color);
-    setting->background_alpha = 65535;
-    gtk_color_button_set_color(GTK_COLOR_BUTTON(w), &setting->background_color);
-    gtk_color_button_set_alpha(GTK_COLOR_BUTTON(w), 65535);
-#endif
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "foreground_color"));
-#if VTE_CHECK_VERSION (0, 38, 0)
-    gdk_rgba_parse(&setting->foreground_color, color_presets[active].foreground_color);
-    gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(w), &setting->foreground_color);
-#else
-    gdk_color_parse(color_presets[active].foreground_color, &setting->foreground_color);
-    gtk_color_button_set_color(GTK_COLOR_BUTTON(w), &setting->foreground_color);
-#endif
-
-    for (i=0;i<16;i++) {
-        gchar *object_key = g_strdup_printf("color_%i", i);
-        w = GTK_WIDGET(gtk_builder_get_object(builder, object_key));
-#if VTE_CHECK_VERSION (0, 38, 0)
-        gdk_rgba_parse(&setting->palette_color[i], color_presets[active].palette[i]);
-        gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(w), &setting->palette_color[i]);
-#else
-        gdk_color_parse(color_presets[active].palette[i], &setting->palette_color[i]);
-        gtk_color_button_set_color(GTK_COLOR_BUTTON(w), &setting->palette_color[i]);
-#endif
-	g_free(object_key);
-    }
-
-    return FALSE;
+    for (gint i = 0; i < 16; i++)
+        gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(widgets->palette[i]), &widgets->setting->palette_color[i]);
+    set_custom_preset(widgets);
 }
 
-/* Handler for "toggled" signal on Allow Bold toggle button.
- * Use the complement so the default is FALSE. */
-static void preferences_dialog_allow_bold_toggled_event(GtkToggleButton * widget, Setting * setting)
+static void preset_notify(GtkDropDown *dropdown, GParamSpec *pspec, PreferencesWidgets *widgets)
 {
-    setting->disallow_bold = ! gtk_toggle_button_get_active(widget);
+    guint active = gtk_drop_down_get_selected(dropdown);
+    if (g_strcmp0(color_presets[active].name, "Custom") == 0)
+        return;
+
+    widgets->setting->color_preset = color_presets[active].name;
+    gdk_rgba_parse(&widgets->setting->background_color, color_presets[active].background_color);
+    gdk_rgba_parse(&widgets->setting->foreground_color, color_presets[active].foreground_color);
+    gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(widgets->background), &widgets->setting->background_color);
+    gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(widgets->foreground), &widgets->setting->foreground_color);
+
+    for (gint i = 0; i < 16; i++) {
+        gdk_rgba_parse(&widgets->setting->palette_color[i], color_presets[active].palette[i]);
+        gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(widgets->palette[i]), &widgets->setting->palette_color[i]);
+    }
 }
 
-/* Handler for "changed" signal on Tab Position combo box. */
-static void preferences_dialog_tab_position_changed_event(GtkComboBox * widget, Setting * setting)
+static void allow_bold_toggled(GtkCheckButton *widget, Setting *setting)
 {
-    /* Convert the index into a string, which is what we put in the configuration file. */
-    const char * p = NULL;
-    switch (gtk_combo_box_get_active(widget))
-    {
-        case 0:
-            p = "top";
-            break;
-        case 1:
-            p = "bottom";
-            break;
-        case 2:
-            p = "left";
-            break;
-        case 3:
-            p = "right";
-            break;
-    }
-    if (p != NULL)
-    {
-        g_free(setting->tab_position);
-        setting->tab_position = g_strdup(p);
-    }
-    //terminal_settings_apply_to_all(terminal);
+    setting->disallow_bold = !gtk_check_button_get_active(widget);
 }
 
-/* Handler for "value-changed" signal on spin button. */
-static void preferences_dialog_int_value_changed_event(GtkSpinButton * widget, gint * value)
+static void bool_toggled(GtkCheckButton *widget, gboolean *value)
+{
+    *value = gtk_check_button_get_active(widget);
+}
+
+static void int_changed(GtkSpinButton *widget, gint *value)
 {
     *value = gtk_spin_button_get_value_as_int(widget);
 }
 
-/* Convert the user preference on tab position, expressed as a string, to the internal representation.
- * These have to match the order in the .glade file. */
-gint terminal_tab_get_position_id(gchar * position)
+static void tab_position_notify(GtkDropDown *dropdown, GParamSpec *pspec, Setting *setting)
 {
-    if (strcmp(position, "bottom") == 0)
-    {
-        return 1;
-    }
-    else if (strcmp(position, "left") == 0)
-    {
-        return 2;
-    }
-    else if (strcmp(position, "right") == 0)
-    {
-        return 3;
-    }
-    else
-    {
-        return 0;
-    }
+    const char *positions[] = {"top", "bottom", "left", "right"};
+    guint selected = gtk_drop_down_get_selected(dropdown);
+    g_free(setting->tab_position);
+    setting->tab_position = g_strdup(positions[selected > 3 ? 0 : selected]);
 }
 
-/* Generic "toggled" handler for GtkToggleButton events */
-static void preferences_dialog_generic_toggled_event(GtkToggleButton * widget, gboolean * s)
+static void entry_notify(GtkEditable *editable, gchar **value)
 {
-    *s = gtk_toggle_button_get_active(widget);
+    g_free(*value);
+    *value = g_strdup(gtk_editable_get_text(editable));
 }
 
-/* Generic "focus-out-event" handler for GtkEntry events */
-static gboolean preferences_dialog_generic_focus_out_event(GtkWidget * widget, GdkEventFocus * event, gchar ** s)
+static gboolean shortcut_key_pressed(GtkEventControllerKey *controller, guint keyval, guint keycode, GdkModifierType state, gpointer data)
 {
-    g_free(*s);
-    *s = g_strdup(gtk_entry_get_text(GTK_ENTRY(widget)));
-    return FALSE;
-}
+    gchar **value = data;
+    guint mod = state & gtk_accelerator_get_default_mod_mask();
 
-/* Specific "key-press-event" handler for shortcut GtkEntry events */
-static gboolean preferences_dialog_shortcut_key_press_event(GtkWidget * widget, GdkEventKey * ekey, gchar ** s)
-{
-    guint key = ekey->keyval;
-    guint mod = ekey->state & gtk_accelerator_get_default_mod_mask();
-    gchar * lbl;
-    GList * sib;
-
-    /* Prevent Tab being used as one of the keys, and return false if doing so. */
-    if (key == GDK_KEY_Tab || key == GDK_KEY_ISO_Left_Tab) {
+    if (keyval == GDK_KEY_Tab || keyval == GDK_KEY_ISO_Left_Tab || !gtk_accelerator_valid(keyval, mod))
         return FALSE;
-    }
 
-    lbl = gtk_accelerator_get_label(key, mod);
-
-    /* Look for duplicate accelerator. */
-    for(sib = gtk_container_get_children(GTK_CONTAINER(gtk_widget_get_parent(widget))); sib; sib = sib->next) {
-	if(GTK_IS_ENTRY(sib->data) && GTK_WIDGET(sib->data) != widget && !g_strcmp0(lbl, gtk_entry_get_text(GTK_ENTRY(sib->data)))) {
-            goto free_lbl;
-	}
-    }
-
-    /* Make sure accelerator is valid. */
-    if (!gtk_accelerator_valid(key, mod)) {
-        goto free_lbl;
-    }
-
-    g_free(*s);
-    *s = gtk_accelerator_name(key, mod);
-    gtk_entry_set_text(GTK_ENTRY(widget), lbl);
-
-free_lbl:
-    g_free(lbl);
+    gchar *label = gtk_accelerator_get_label(keyval, mod);
+    g_free(*value);
+    *value = gtk_accelerator_name(keyval, mod);
+    gtk_editable_set_text(GTK_EDITABLE(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(controller))), label);
+    g_free(label);
     return TRUE;
 }
 
-static void accel_set_label(const gchar * name, GtkWidget * w)
+static GtkWidget *shortcut_entry_new(const gchar *accel, gchar **value)
 {
+    GtkWidget *entry = gtk_entry_new();
     guint key;
     GdkModifierType mods;
-    gchar * label;
-    gtk_accelerator_parse(name, &key, &mods);
-    label = gtk_accelerator_get_label(key, mods);
-    gtk_entry_set_text(GTK_ENTRY(w), label);
+    gtk_accelerator_parse(accel, &key, &mods);
+    gchar *label = gtk_accelerator_get_label(key, mods);
+    gtk_editable_set_text(GTK_EDITABLE(entry), label);
     g_free(label);
+
+    GtkEventController *controller = gtk_event_controller_key_new();
+    g_signal_connect(controller, "key-pressed", G_CALLBACK(shortcut_key_pressed), value);
+    gtk_widget_add_controller(entry, controller);
+    return entry;
 }
 
-/* Initialize and display the preferences dialog. */
-void terminal_preferences_dialog(GtkAction * action, LXTerminal * terminal)
+static GtkWidget *check_new(gboolean active, GCallback callback, gpointer data)
 {
-    int i;
-    Setting * setting = copy_setting(get_setting());
+    GtkWidget *check = gtk_check_button_new();
+    gtk_check_button_set_active(GTK_CHECK_BUTTON(check), active);
+    g_signal_connect(check, "toggled", callback, data);
+    return check;
+}
 
-    builder = gtk_builder_new();
-    GError * error = NULL;
-    if ( ! gtk_builder_add_from_file(builder, PACKAGE_DATA_DIR "/lxterminal/lxterminal-preferences.ui", &error))
-    {
-        g_warning("Failed to load preferences UI from %s: %s", PACKAGE_DATA_DIR "/lxterminal/lxterminal-preferences.ui", error->message);
-        g_clear_error(&error);
-        /* Fallback to local path for development */
-        if (!gtk_builder_add_from_file(builder, "data/lxterminal-preferences.ui", &error))
-        {
-            g_warning("Failed to load preferences UI from data/lxterminal-preferences.ui: %s", error->message);
-            g_clear_error(&error);
-            /* Fallback to .glade file if .ui is not found */
-            if (!gtk_builder_add_from_file(builder, "data/lxterminal-preferences.glade", &error))
-            {
-                g_warning("Failed to load preferences UI from data/lxterminal-preferences.glade: %s", error->message);
-                g_clear_error(&error);
-                g_object_unref(builder);
-                return;
-            }
-        }
+static GtkWidget *spin_new(gint value, gint min, gint max, GCallback callback, gpointer data)
+{
+    GtkWidget *spin = gtk_spin_button_new_with_range(min, max, 1);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin), value);
+    g_signal_connect(spin, "value-changed", callback, data);
+    return spin;
+}
+
+static void preferences_response(GtkDialog *dialog, gint response, gpointer data)
+{
+    LXTerminal *terminal = data;
+    Setting *setting = g_object_get_data(G_OBJECT(dialog), "setting");
+    PreferencesWidgets *widgets = g_object_get_data(G_OBJECT(dialog), "widgets");
+
+    if (response == GTK_RESPONSE_OK) {
+        set_setting(setting);
+        save_setting(terminal->profile);
+        terminal_settings_apply_to_all(terminal);
+    } else {
+        free_setting(&setting);
     }
 
-    GtkDialog * dialog = GTK_DIALOG(gtk_builder_get_object(builder, "lxterminal_preferences"));
-    gtk_window_set_title(GTK_WINDOW(dialog), _("LXTerminal"));
-    gtk_window_set_icon_from_file(GTK_WINDOW(dialog), PACKAGE_DATA_DIR "/icons/hicolor/128x128/apps/lxterminal.png", NULL);
+    g_free(widgets);
+    gtk_window_destroy(GTK_WINDOW(dialog));
+}
 
-    GtkWidget * w = GTK_WIDGET(gtk_builder_get_object(builder, "terminal_font"));
-#if GTK_CHECK_VERSION (3, 2, 0)
-    gtk_font_chooser_set_font(GTK_FONT_CHOOSER(w), setting->font_name);
-#else
-    gtk_font_button_set_font_name(GTK_FONT_BUTTON(w), setting->font_name);
-#endif
-    g_signal_connect(G_OBJECT(w), "font-set", G_CALLBACK(preferences_dialog_font_set_event), setting);
+gint terminal_tab_get_position_id(gchar *position)
+{
+    if (strcmp(position, "bottom") == 0)
+        return 1;
+    if (strcmp(position, "left") == 0)
+        return 2;
+    if (strcmp(position, "right") == 0)
+        return 3;
+    return 0;
+}
 
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "background_color"));
-#if VTE_CHECK_VERSION (0, 38, 0)
-    gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(w), &setting->background_color);
-#else
-    gtk_color_button_set_color(GTK_COLOR_BUTTON(w), &setting->background_color);
-    gtk_color_button_set_alpha(GTK_COLOR_BUTTON(w), setting->background_alpha);
-#endif
-    g_signal_connect(G_OBJECT(w), "color-set", 
-        G_CALLBACK(preferences_dialog_background_color_set_event), setting);
+void terminal_preferences_dialog(LXTerminal *terminal)
+{
+    Setting *setting = copy_setting(get_setting());
+    PreferencesWidgets *widgets = g_new0(PreferencesWidgets, 1);
+    widgets->setting = setting;
 
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "foreground_color"));
-#if VTE_CHECK_VERSION (0, 38, 0)
-    gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(w), &setting->foreground_color);
-#else
-    gtk_color_button_set_color(GTK_COLOR_BUTTON(w), &setting->foreground_color);
-#endif
-    g_signal_connect(G_OBJECT(w), "color-set", 
-        G_CALLBACK(preferences_dialog_foreground_color_set_event), setting);
+    GtkWidget *dialog = gtk_dialog_new_with_buttons(_("LXTerminal"),
+        GTK_WINDOW(terminal->window),
+        GTK_DIALOG_MODAL,
+        _("_Cancel"), GTK_RESPONSE_CANCEL,
+        _("_OK"), GTK_RESPONSE_OK,
+        NULL);
+    gtk_window_set_icon_name(GTK_WINDOW(dialog), "lxterminal");
+    g_object_set_data(G_OBJECT(dialog), "setting", setting);
+    g_object_set_data(G_OBJECT(dialog), "widgets", widgets);
 
-    for (i=0; i<16; i++) {
-        gchar *object_key = g_strdup_printf("color_%i", i);
-        w = GTK_WIDGET(gtk_builder_get_object(builder, object_key));
-#if VTE_CHECK_VERSION (0, 38, 0)
-        gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(w), &setting->palette_color[i]);
-#else
-        gtk_color_button_set_color(GTK_COLOR_BUTTON(w), &setting->palette_color[i]);
-#endif
-        g_signal_connect(G_OBJECT(w), "color-set",
-            G_CALLBACK(preferences_dialog_palette_color_set_event), setting);
-	g_free(object_key);
-    }
+    GtkWidget *notebook = gtk_notebook_new();
+    gtk_box_append(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), notebook);
 
-    GtkListStore *w3 = GTK_LIST_STORE(gtk_builder_get_object(builder, "values_color_presets"));
-    GtkComboBox *w2 = GTK_COMBO_BOX(gtk_builder_get_object(builder, "combobox_color_preset"));
-    gboolean preset_is_set = FALSE;
-    for (i=0; ; i++) {
-        gtk_list_store_insert_with_values (w3, NULL, -1, 0, color_presets[i].name, -1);
+    GtkWidget *style = preferences_grid_new();
+    gtk_notebook_append_page(GTK_NOTEBOOK(notebook), style, gtk_label_new(_("Style")));
 
-        if (g_strcmp0(color_presets[i].name, setting->color_preset) == 0) {
-            gtk_combo_box_set_active(w2, i);
-            preset_is_set = TRUE;
-        }
+    GtkWidget *font = gtk_font_button_new_with_font(setting->font_name);
+    g_signal_connect(font, "notify::font", G_CALLBACK(font_notify), setting);
+    grid_attach_row(GTK_GRID(style), 0, _("Terminal font"), font);
 
+    widgets->background = gtk_color_button_new_with_rgba(&setting->background_color);
+    g_signal_connect(widgets->background, "notify::rgba", G_CALLBACK(background_notify), widgets);
+    grid_attach_row(GTK_GRID(style), 1, _("Background color"), widgets->background);
+
+    widgets->foreground = gtk_color_button_new_with_rgba(&setting->foreground_color);
+    g_signal_connect(widgets->foreground, "notify::rgba", G_CALLBACK(foreground_notify), widgets);
+    grid_attach_row(GTK_GRID(style), 2, _("Foreground color"), widgets->foreground);
+
+    grid_attach_row(GTK_GRID(style), 3, _("Allow bold font"), check_new(!setting->disallow_bold, G_CALLBACK(allow_bold_toggled), setting));
+    grid_attach_row(GTK_GRID(style), 4, _("Bold is bright"), check_new(setting->bold_bright, G_CALLBACK(bool_toggled), &setting->bold_bright));
+    grid_attach_row(GTK_GRID(style), 5, _("Cursor blinks"), check_new(setting->cursor_blink, G_CALLBACK(bool_toggled), &setting->cursor_blink));
+    grid_attach_row(GTK_GRID(style), 6, _("Underline cursor"), check_new(setting->cursor_underline, G_CALLBACK(bool_toggled), &setting->cursor_underline));
+    grid_attach_row(GTK_GRID(style), 7, _("Audible bell"), check_new(setting->audible_bell, G_CALLBACK(bool_toggled), &setting->audible_bell));
+    grid_attach_row(GTK_GRID(style), 8, _("Visual bell"), check_new(setting->visual_bell, G_CALLBACK(bool_toggled), &setting->visual_bell));
+
+    const gchar *preset_names[16] = {0};
+    gint selected_preset = 0;
+    for (gint i = 0; ; i++) {
+        preset_names[i] = color_presets[i].name;
+        if (g_strcmp0(color_presets[i].name, setting->color_preset) == 0)
+            selected_preset = i;
         if (g_strcmp0(color_presets[i].name, "Custom") == 0) {
-            if (preset_is_set == FALSE) {
-                gtk_combo_box_set_active(w2, i);
-            }
             preset_custom_id = i;
             break;
         }
     }
+    widgets->preset = gtk_drop_down_new_from_strings((const char * const *)preset_names);
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(widgets->preset), selected_preset);
+    g_signal_connect(widgets->preset, "notify::selected", G_CALLBACK(preset_notify), widgets);
+    grid_attach_row(GTK_GRID(style), 9, _("Palette preset"), widgets->preset);
 
-    g_signal_connect(G_OBJECT(w2), "changed",
-            G_CALLBACK(preferences_dialog_palette_preset_changed_event), setting);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "allow_bold"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), ! setting->disallow_bold);
-    g_signal_connect(G_OBJECT(w), "toggled", 
-        G_CALLBACK(preferences_dialog_allow_bold_toggled_event), setting);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "bold_bright"));
-#if VTE_CHECK_VERSION (0, 52, 0)
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), setting->bold_bright);
-    g_signal_connect(G_OBJECT(w), "toggled", 
-        G_CALLBACK(preferences_dialog_generic_toggled_event), &setting->bold_bright);
-#else
-    gtk_widget_hide(w);
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "label_bold_bright"));
-    gtk_widget_hide(w);
-#endif
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "cursor_blink"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), setting->cursor_blink);
-    g_signal_connect(G_OBJECT(w), "toggled", 
-        G_CALLBACK(preferences_dialog_generic_toggled_event), &setting->cursor_blink);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "cursor_style_block"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), ! setting->cursor_underline);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "cursor_style_underline"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), setting->cursor_underline);
-    g_signal_connect(G_OBJECT(w), "toggled", 
-        G_CALLBACK(preferences_dialog_generic_toggled_event), &setting->cursor_underline);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "audible_bell"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), setting->audible_bell);
-    g_signal_connect(G_OBJECT(w), "toggled", 
-        G_CALLBACK(preferences_dialog_generic_toggled_event), &setting->audible_bell);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "visual_bell"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), setting->visual_bell);
-    g_signal_connect(G_OBJECT(w), "toggled", 
-        G_CALLBACK(preferences_dialog_generic_toggled_event), &setting->visual_bell);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "tab_position"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(w), terminal_tab_get_position_id(setting->tab_position));
-    g_signal_connect(G_OBJECT(w), "changed", 
-        G_CALLBACK(preferences_dialog_tab_position_changed_event), setting);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "scrollback_lines"));
-    gtk_spin_button_set_value(GTK_SPIN_BUTTON(w), setting->scrollback);
-    g_signal_connect(G_OBJECT(w), "value-changed", 
-        G_CALLBACK(preferences_dialog_int_value_changed_event), &setting->scrollback);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "geometry_columns"));
-    gtk_spin_button_set_value(GTK_SPIN_BUTTON(w), setting->geometry_columns);
-    g_signal_connect(G_OBJECT(w), "value-changed", 
-        G_CALLBACK(preferences_dialog_int_value_changed_event), &setting->geometry_columns);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "geometry_rows"));
-    gtk_spin_button_set_value(GTK_SPIN_BUTTON(w), setting->geometry_rows);
-    g_signal_connect(G_OBJECT(w), "value-changed", 
-        G_CALLBACK(preferences_dialog_int_value_changed_event), &setting->geometry_rows);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "hide_scroll_bar"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), setting->hide_scroll_bar);
-    g_signal_connect(G_OBJECT(w), "toggled", 
-        G_CALLBACK(preferences_dialog_generic_toggled_event), &setting->hide_scroll_bar);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "hide_menu_bar"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), setting->hide_menu_bar);
-    g_signal_connect(G_OBJECT(w), "toggled", 
-        G_CALLBACK(preferences_dialog_generic_toggled_event), &setting->hide_menu_bar);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "hide_close_button"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), setting->hide_close_button);
-    g_signal_connect(G_OBJECT(w), "toggled", 
-        G_CALLBACK(preferences_dialog_generic_toggled_event), &setting->hide_close_button);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "hide_pointer"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), setting->hide_pointer);
-    g_signal_connect(G_OBJECT(w), "toggled", 
-        G_CALLBACK(preferences_dialog_generic_toggled_event), &setting->hide_pointer);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "select_by_word"));
-    gtk_entry_set_text(GTK_ENTRY(w), setting->word_selection_characters);
-    g_signal_connect(G_OBJECT(w), "focus-out-event", 
-        G_CALLBACK(preferences_dialog_generic_focus_out_event), &setting->word_selection_characters);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "disable_f10"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), setting->disable_f10);
-    g_signal_connect(G_OBJECT(w), "toggled", 
-        G_CALLBACK(preferences_dialog_generic_toggled_event), &setting->disable_f10);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "disable_alt"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), setting->disable_alt);
-    g_signal_connect(G_OBJECT(w), "toggled", 
-        G_CALLBACK(preferences_dialog_generic_toggled_event), &setting->disable_alt);
-    
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "disable_confirm"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), setting->disable_confirm);
-    g_signal_connect(G_OBJECT(w), "toggled", 
-        G_CALLBACK(preferences_dialog_generic_toggled_event), &setting->disable_confirm);
-
-    w = GTK_WIDGET(gtk_builder_get_object(builder, "tab_width"));
-    gtk_spin_button_set_value(GTK_SPIN_BUTTON(w), setting->tab_width);
-    g_signal_connect(G_OBJECT(w), "value-changed", 
-        G_CALLBACK(preferences_dialog_int_value_changed_event), &setting->tab_width);
-
-    /* Shortcuts */
-#define PREF_SETUP_SHORTCUT(OBJ, VAR) \
-    w = GTK_WIDGET(gtk_builder_get_object(builder, OBJ)); \
-    accel_set_label(VAR, w); \
-    g_signal_connect(G_OBJECT(w), "key-press-event", \
-        G_CALLBACK(preferences_dialog_shortcut_key_press_event), &VAR); \
-
-    PREF_SETUP_SHORTCUT(NEW_WINDOW_ACCEL, setting->new_window_accel)
-    PREF_SETUP_SHORTCUT(NEW_TAB_ACCEL, setting->new_tab_accel)
-    PREF_SETUP_SHORTCUT(CLOSE_TAB_ACCEL, setting->close_tab_accel)
-    PREF_SETUP_SHORTCUT(CLOSE_WINDOW_ACCEL, setting->close_window_accel)
-    PREF_SETUP_SHORTCUT(COPY_ACCEL, setting->copy_accel)
-    PREF_SETUP_SHORTCUT(PASTE_ACCEL, setting->paste_accel)
-    PREF_SETUP_SHORTCUT(NAME_TAB_ACCEL, setting->name_tab_accel)
-    PREF_SETUP_SHORTCUT(PREVIOUS_TAB_ACCEL, setting->previous_tab_accel)
-    PREF_SETUP_SHORTCUT(NEXT_TAB_ACCEL, setting->next_tab_accel)
-    PREF_SETUP_SHORTCUT(MOVE_TAB_LEFT_ACCEL, setting->move_tab_left_accel)
-    PREF_SETUP_SHORTCUT(MOVE_TAB_RIGHT_ACCEL, setting->move_tab_right_accel)
-    PREF_SETUP_SHORTCUT(ZOOM_IN_ACCEL, setting->zoom_in_accel)
-    PREF_SETUP_SHORTCUT(ZOOM_OUT_ACCEL, setting->zoom_out_accel)
-    PREF_SETUP_SHORTCUT(ZOOM_RESET_ACCEL, setting->zoom_reset_accel)
-
-    gtk_window_set_modal(GTK_WINDOW(GTK_DIALOG(dialog)), TRUE);
-    gtk_window_set_transient_for(GTK_WINDOW(GTK_DIALOG(dialog)), 
-        GTK_WINDOW(terminal->window));
-
-    int result = gtk_dialog_run(dialog);
-    /* Dismiss dialog. */
-    gtk_widget_destroy(GTK_WIDGET(dialog));
-    if (result == GTK_RESPONSE_OK)
-    {
-        set_setting(setting);
-        save_setting(terminal->profile);
-        terminal_settings_apply_to_all(terminal);
+    GtkWidget *palette_grid = gtk_grid_new();
+    gtk_grid_set_row_spacing(GTK_GRID(palette_grid), 4);
+    gtk_grid_set_column_spacing(GTK_GRID(palette_grid), 4);
+    for (gint i = 0; i < 16; i++) {
+        widgets->palette[i] = gtk_color_button_new_with_rgba(&setting->palette_color[i]);
+        g_signal_connect(widgets->palette[i], "notify::rgba", G_CALLBACK(palette_notify), widgets);
+        gtk_grid_attach(GTK_GRID(palette_grid), widgets->palette[i], i % 8, i / 8, 1, 1);
     }
-    else
-    {
-        free_setting(&setting);
-    }
+    grid_attach_row(GTK_GRID(style), 10, _("Palette"), palette_grid);
 
-    g_object_unref(builder);
+    GtkWidget *display = preferences_grid_new();
+    gtk_notebook_append_page(GTK_NOTEBOOK(notebook), display, gtk_label_new(_("Display")));
+    const gchar *positions[] = {_("Top"), _("Bottom"), _("Left"), _("Right"), NULL};
+    GtkWidget *position = gtk_drop_down_new_from_strings(positions);
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(position), terminal_tab_get_position_id(setting->tab_position));
+    g_signal_connect(position, "notify::selected", G_CALLBACK(tab_position_notify), setting);
+    grid_attach_row(GTK_GRID(display), 0, _("Tab position"), position);
+    grid_attach_row(GTK_GRID(display), 1, _("Scrollback lines"), spin_new(setting->scrollback, 0, 1000000, G_CALLBACK(int_changed), &setting->scrollback));
+    grid_attach_row(GTK_GRID(display), 2, _("Default columns"), spin_new(setting->geometry_columns, 1, 512, G_CALLBACK(int_changed), &setting->geometry_columns));
+    grid_attach_row(GTK_GRID(display), 3, _("Default rows"), spin_new(setting->geometry_rows, 1, 512, G_CALLBACK(int_changed), &setting->geometry_rows));
+    grid_attach_row(GTK_GRID(display), 4, _("Hide scroll bar"), check_new(setting->hide_scroll_bar, G_CALLBACK(bool_toggled), &setting->hide_scroll_bar));
+    grid_attach_row(GTK_GRID(display), 5, _("Hide menu bar"), check_new(setting->hide_menu_bar, G_CALLBACK(bool_toggled), &setting->hide_menu_bar));
+    grid_attach_row(GTK_GRID(display), 6, _("Hide close buttons"), check_new(setting->hide_close_button, G_CALLBACK(bool_toggled), &setting->hide_close_button));
+    grid_attach_row(GTK_GRID(display), 7, _("Hide pointer"), check_new(setting->hide_pointer, G_CALLBACK(bool_toggled), &setting->hide_pointer));
+
+    GtkWidget *advanced = preferences_grid_new();
+    gtk_notebook_append_page(GTK_NOTEBOOK(notebook), advanced, gtk_label_new(_("Advanced")));
+    GtkWidget *select_by_word = gtk_entry_new();
+    gtk_editable_set_text(GTK_EDITABLE(select_by_word), setting->word_selection_characters);
+    g_signal_connect(select_by_word, "changed", G_CALLBACK(entry_notify), &setting->word_selection_characters);
+    grid_attach_row(GTK_GRID(advanced), 0, _("Select-by-word characters"), select_by_word);
+    grid_attach_row(GTK_GRID(advanced), 1, _("Disable F10 shortcut"), check_new(setting->disable_f10, G_CALLBACK(bool_toggled), &setting->disable_f10));
+    grid_attach_row(GTK_GRID(advanced), 2, _("Disable Alt shortcuts"), check_new(setting->disable_alt, G_CALLBACK(bool_toggled), &setting->disable_alt));
+    grid_attach_row(GTK_GRID(advanced), 3, _("Disable close confirmation"), check_new(setting->disable_confirm, G_CALLBACK(bool_toggled), &setting->disable_confirm));
+    grid_attach_row(GTK_GRID(advanced), 4, _("Tab label width"), spin_new(setting->tab_width, 20, 1000, G_CALLBACK(int_changed), &setting->tab_width));
+
+    GtkWidget *shortcuts = preferences_grid_new();
+    gtk_notebook_append_page(GTK_NOTEBOOK(notebook), shortcuts, gtk_label_new(_("Shortcuts")));
+    grid_attach_row(GTK_GRID(shortcuts), 0, _("New window"), shortcut_entry_new(setting->new_window_accel, &setting->new_window_accel));
+    grid_attach_row(GTK_GRID(shortcuts), 1, _("New tab"), shortcut_entry_new(setting->new_tab_accel, &setting->new_tab_accel));
+    grid_attach_row(GTK_GRID(shortcuts), 2, _("Close tab"), shortcut_entry_new(setting->close_tab_accel, &setting->close_tab_accel));
+    grid_attach_row(GTK_GRID(shortcuts), 3, _("Close window"), shortcut_entry_new(setting->close_window_accel, &setting->close_window_accel));
+    grid_attach_row(GTK_GRID(shortcuts), 4, _("Copy"), shortcut_entry_new(setting->copy_accel, &setting->copy_accel));
+    grid_attach_row(GTK_GRID(shortcuts), 5, _("Paste"), shortcut_entry_new(setting->paste_accel, &setting->paste_accel));
+    grid_attach_row(GTK_GRID(shortcuts), 6, _("Name tab"), shortcut_entry_new(setting->name_tab_accel, &setting->name_tab_accel));
+    grid_attach_row(GTK_GRID(shortcuts), 7, _("Previous tab"), shortcut_entry_new(setting->previous_tab_accel, &setting->previous_tab_accel));
+    grid_attach_row(GTK_GRID(shortcuts), 8, _("Next tab"), shortcut_entry_new(setting->next_tab_accel, &setting->next_tab_accel));
+    grid_attach_row(GTK_GRID(shortcuts), 9, _("Move tab left"), shortcut_entry_new(setting->move_tab_left_accel, &setting->move_tab_left_accel));
+    grid_attach_row(GTK_GRID(shortcuts), 10, _("Move tab right"), shortcut_entry_new(setting->move_tab_right_accel, &setting->move_tab_right_accel));
+    grid_attach_row(GTK_GRID(shortcuts), 11, _("Zoom in"), shortcut_entry_new(setting->zoom_in_accel, &setting->zoom_in_accel));
+    grid_attach_row(GTK_GRID(shortcuts), 12, _("Zoom out"), shortcut_entry_new(setting->zoom_out_accel, &setting->zoom_out_accel));
+    grid_attach_row(GTK_GRID(shortcuts), 13, _("Zoom reset"), shortcut_entry_new(setting->zoom_reset_accel, &setting->zoom_reset_accel));
+
+    g_signal_connect(dialog, "response", G_CALLBACK(preferences_response), terminal);
+    gtk_window_present(GTK_WINDOW(dialog));
 }
