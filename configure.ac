@@ -6,8 +6,6 @@ AM_CONFIG_HEADER(config.h)
 AM_SILENT_RULES([yes])
 
 AM_INIT_AUTOMAKE([foreign no-dist-gzip dist-xz])
-
-AC_PROG_INTLTOOL
 AM_MAINTAINER_MODE([enable])
 
 AC_ISC_POSIX
@@ -33,17 +31,17 @@ AC_ARG_ENABLE(more_warnings,
 )
 
 # Checks for libraries.
-CFLAGS="$CFLAGS -DENABLE_GTK3 -Wno-deprecated-declarations"
-PKG_CHECK_MODULES(gtk, [gtk+-3.0 >= 3.0.0])
+CFLAGS="$CFLAGS -DENABLE_GTK4 -Wno-deprecated-declarations"
+PKG_CHECK_MODULES(gtk, [gtk4 >= 4.0.0])
 AC_SUBST(GTK_CFLAGS)
 AC_SUBST(GTK_LIBS)
 
 PKG_CHECK_MODULES(glib, [glib-2.0 >= 2.16.0])
 
-PKG_CHECK_EXISTS([vte-2.91 >= 0.46.0], AC_CHECK_HEADER(pcre2.h,,
+PKG_CHECK_EXISTS([vte-2.91-gtk4 >= 0.70.0], AC_CHECK_HEADER(pcre2.h,,
   AC_MSG_ERROR([required libpcre2 header file pcre2.h not found]), [#define PCRE2_CODE_UNIT_WIDTH 0]))
 
-PKG_CHECK_MODULES(vte, [vte-2.91 >= 0.38.0])
+PKG_CHECK_MODULES(vte, [vte-2.91-gtk4 >= 0.70.0])
 
 CFLAGS="$CFLAGS $glib_CFLAGS $gtk_CFLAGS $vte_CFLAGS"
 LIBS="$LIBS $glib_LIBS $gtk_LIBS $vte_LIBS"
@@ -53,21 +51,11 @@ if test x"$enable_more_warnings" = x"yes"; then
 fi
 AC_SUBST(ADDITIONAL_FLAGS)
 
-# Generate po/LINGUAS on the fly rather than relying on translators
-# to maintain it manually. This also overcome the problem that Transifex
-# cannot add a language to po/LINGUAS if a new po file is submitted.
-rm -f $srcdir/po/LINGUAS
-for po_file in `ls $srcdir/po/*.po | sort`;
-do
-    lang=`echo "$po_file" | sed "s|.*/po/\(.*\)\.po|\1|g"`
-    echo $lang >> $srcdir/po/LINGUAS
-done
-
 GETTEXT_PACKAGE=lxterminal
 AC_SUBST(GETTEXT_PACKAGE)
 AC_DEFINE_UNQUOTED(GETTEXT_PACKAGE,"$GETTEXT_PACKAGE", [Gettext package.])
-
-AM_GLIB_GNU_GETTEXT
+INTLLIBS=
+AC_SUBST(INTLLIBS)
 
 if test x"$enable_man" = x"yes"; then
 	AC_PATH_PROG([XSLTPROC], [xsltproc])
@@ -91,7 +79,6 @@ AC_OUTPUT([
   src/Makefile
   data/Makefile
   data/lxterminal.conf
-  po/Makefile.in
   man/Makefile
 ])
 
@@ -99,4 +86,3 @@ echo
 echo LXTerminal................................... : Version $VERSION
 echo
 echo Prefix....................................... : $prefix
-

@@ -1,3 +1,3 @@
-SUBDIRS = src po data man
+SUBDIRS = src data man
 
-DISTCHECK_CONFIGURE_FLAGS = --enable-man --enable-gtk3
+DISTCHECK_CONFIGURE_FLAGS = --enable-man
