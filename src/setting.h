@@ -97,7 +97,7 @@ typedef struct _setting {
     GdkColor foreground_color;      /* Foreground color */
     GdkColor palette_color[16];      /* Palette colors */
 #endif
-    const char * color_preset;        /* Color preset name */
+    char * color_preset;        /* Color preset name */
     gboolean disallow_bold;     /* Disallow bolding by VTE */
 #if VTE_CHECK_VERSION (0, 52, 0)
     gboolean bold_bright;       /* True if bold is bright */

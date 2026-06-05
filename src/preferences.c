@@ -24,6 +24,7 @@ typedef struct {
     GtkWidget *background;
     GtkWidget *foreground;
     GtkWidget *palette[16];
+    gboolean applying_preset;
 } PreferencesWidgets;
 
 static gint preset_custom_id;
@@ -58,8 +59,12 @@ static void font_notify(GtkFontChooser *widget, GParamSpec *pspec, Setting *sett
 
 static void set_custom_preset(PreferencesWidgets *widgets)
 {
+    if (widgets->applying_preset)
+        return;
+
     gtk_drop_down_set_selected(GTK_DROP_DOWN(widgets->preset), preset_custom_id);
-    widgets->setting->color_preset = color_presets[preset_custom_id].name;
+    g_free(widgets->setting->color_preset);
+    widgets->setting->color_preset = g_strdup(color_presets[preset_custom_id].name);
 }
 
 static void background_notify(GtkColorChooser *widget, GParamSpec *pspec, PreferencesWidgets *widgets)
@@ -87,7 +92,9 @@ static void preset_notify(GtkDropDown *dropdown, GParamSpec *pspec, PreferencesW
     if (g_strcmp0(color_presets[active].name, "Custom") == 0)
         return;
 
-    widgets->setting->color_preset = color_presets[active].name;
+    widgets->applying_preset = TRUE;
+    g_free(widgets->setting->color_preset);
+    widgets->setting->color_preset = g_strdup(color_presets[active].name);
     gdk_rgba_parse(&widgets->setting->background_color, color_presets[active].background_color);
     gdk_rgba_parse(&widgets->setting->foreground_color, color_presets[active].foreground_color);
     gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(widgets->background), &widgets->setting->background_color);
@@ -97,6 +104,7 @@ static void preset_notify(GtkDropDown *dropdown, GParamSpec *pspec, PreferencesW
         gdk_rgba_parse(&widgets->setting->palette_color[i], color_presets[active].palette[i]);
         gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(widgets->palette[i]), &widgets->setting->palette_color[i]);
     }
+    widgets->applying_preset = FALSE;
 }
 
 static void allow_bold_toggled(GtkCheckButton *widget, Setting *setting)

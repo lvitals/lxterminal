@@ -301,6 +301,7 @@ Setting * copy_setting(Setting * setting)
     memcpy(new_setting, setting, sizeof(Setting));
 
     new_setting->font_name = g_strdup(setting->font_name);
+    new_setting->color_preset = g_strdup(setting->color_preset);
     new_setting->tab_position = g_strdup(setting->tab_position);
     new_setting->word_selection_characters = g_strdup(setting->word_selection_characters);
     
@@ -332,6 +333,7 @@ void free_setting(Setting ** setting)
     _setting = *setting;
 
     g_free(_setting->font_name);
+    g_free(_setting->color_preset);
     g_free(_setting->tab_position);
     g_free(_setting->word_selection_characters);
     g_free(_setting->new_window_accel);
@@ -436,7 +438,8 @@ Setting * load_setting(const char * profile)
             }
         } else {
 color_preset_does_not_exist:
-            setting->color_preset = color_presets[0].name;
+            g_free(setting->color_preset);
+            setting->color_preset = g_strdup(color_presets[0].name);
             for (i=0; i<16; i++) {
 #if VTE_CHECK_VERSION (0, 38, 0)
                 gdk_rgba_parse(&setting->palette_color[i], color_presets[0].palette[i]);
@@ -520,7 +523,7 @@ color_preset_does_not_exist:
     }
     if (setting->color_preset == NULL)
     {
-        setting->color_preset = color_presets[0].name;
+        setting->color_preset = g_strdup(color_presets[0].name);
         gdk_rgba_parse(&setting->background_color, color_presets[0].background_color);
         gdk_rgba_parse(&setting->foreground_color, color_presets[0].foreground_color);
         for (i = 0; i < 16; i++)
