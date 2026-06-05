@@ -660,12 +660,13 @@ static void terminal_show_popup_menu(VteTerminal *vte, double x, double y, Term 
     gtk_widget_add_css_class(term->popup, "lxterminal-popup");
     gtk_widget_set_size_request(term->popup, 220, -1);
     gtk_widget_set_parent(term->popup, GTK_WIDGET(vte));
+    gtk_popover_set_has_arrow(GTK_POPOVER(term->popup), FALSE);
 
     box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-    gtk_widget_set_margin_top(box, 4);
-    gtk_widget_set_margin_bottom(box, 4);
-    gtk_widget_set_margin_start(box, 4);
-    gtk_widget_set_margin_end(box, 4);
+    gtk_widget_set_margin_top(box, 0);
+    gtk_widget_set_margin_bottom(box, 0);
+    gtk_widget_set_margin_start(box, 0);
+    gtk_widget_set_margin_end(box, 0);
     gtk_popover_set_child(GTK_POPOVER(term->popup), box);
 
     gtk_box_append(GTK_BOX(box), terminal_popup_button_new(_("Cop_y"), G_CALLBACK(terminal_popup_copy), term));
@@ -752,6 +753,12 @@ static void terminal_settings_apply_to_term(LXTerminal *terminal, Term *term)
     PangoFontDescription *font_desc = pango_font_description_from_string(setting->font_name);
     vte_terminal_set_font(VTE_TERMINAL(term->vte), font_desc);
     pango_font_description_free(font_desc);
+
+    cairo_font_options_t *font_options = cairo_font_options_create();
+    cairo_font_options_set_hint_metrics(font_options, CAIRO_HINT_METRICS_ON);
+    cairo_font_options_set_hint_style(font_options, CAIRO_HINT_STYLE_FULL);
+    vte_terminal_set_font_options(VTE_TERMINAL(term->vte), font_options);
+    cairo_font_options_destroy(font_options);
 
     vte_terminal_set_font_scale(VTE_TERMINAL(term->vte), terminal->scale);
     vte_terminal_set_cell_width_scale(VTE_TERMINAL(term->vte), 1.0);
